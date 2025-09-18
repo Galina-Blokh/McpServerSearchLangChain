@@ -19,11 +19,17 @@ This project provides a custom Dataiku DSS documentation assistant using LangCha
 ### Run the Agent (interactive)
 ```bash
 source mcp_aiagent/bin/activate
-python agent_simple_custom.py
+# Choose iterative mode at startup: llm (default) | heuristic | cosine
+python agent_simple_custom.py --iter-mode llm
 ```
 
+Behavior:
+- The agent performs an iterative, relevance-guided expansion per query using `iterative_expand_crawl(steps=2, branch=3, mode="<your-mode>")`.
+- It returns only the `top_overall` URLs from the iterative crawl (no backfill). If fewer than 5 are found, it returns fewer and states that explicitly.
+- Homepage and fragment URLs are filtered.
+
 ### Run the Search Comparison Test
-This script fetches docs once, then runs the three tools side-by-side and prints the top results.
+This script fetches docs once, then runs the three tools side-by-side and prints the top results. You can also include iterative guided crawl comparisons across modes.
 
 ```bash
 source mcp_aiagent/bin/activate
@@ -34,14 +40,28 @@ python test_search.py \
   --force-refresh
 ```
 
+Include iterative guided crawl (optional):
+```bash
+python test_search.py \
+  --queries "create dataset" "containerized execution" \
+  --max-results 3 \
+  --max-docs 50 \
+  --include-iterative \
+  --iter-steps 2 \
+  --iter-branch 3 \
+  --iter-modes cosine heuristic llm \
+  --force-refresh
+```
+
 Notes:
 - The homepage `https://doc.dataiku.com/dss/latest/` is filtered out by the tools.
 - LLM re-ranker requires valid AWS Bedrock credentials in `.env`.
 - Fetch behavior (depth/timeout/excludes) is configured in `dataiku_tools.py`.
 - Test output lists each method, query, URL, and the normalized relevance score (0–100).
 - Fragment URLs (with `#...`) are ignored during crawling and ranking.
-- Iterative guided crawl (`iterative_expand_crawl`) defaults to `steps=2`, `branch=3` and returns `top_overall` with 5 URLs.
-- LLM checker (`search_dataiku_docs_llm`) now judges relevance directly from URL/title/snippet (no cosine preselection). Scores are rank-based (100, 90, 80, ...).
+- Iterative guided crawl (`iterative_expand_crawl`) defaults to `steps=2`, `branch=3` and returns `top_overall` (up to 5 URLs). The agent does not backfill—if fewer are found, it returns fewer.
+- Agent iterative mode can be selected at startup with `--iter-mode {llm|heuristic|cosine}`. The default is `llm`.
+- LLM checker (`search_dataiku_docs_llm`) judges relevance directly from URL/title/snippet (no cosine preselection). Scores are rank-based (100, 90, 80, ...).
 
 ## Features
 

@@ -7,6 +7,7 @@ This version uses RecursiveUrlLoader directly without MCP server complexity
 import asyncio
 import json
 import sys
+import argparse
 from typing import Any, Dict, List, Optional
 from urllib.parse import urljoin, urlparse
 
@@ -48,7 +49,7 @@ model = ChatBedrockConverse(
 
 # All tool functions and caching moved to dataiku_tools.py
 
-async def run_agent():
+async def run_agent(iter_mode: str = "llm"):
     # Create tools list (heuristic as default search; iterative crawl first; LLM and cosine optional)
     tools = [
         duk_tools.fetch_dataiku_docs,
@@ -63,23 +64,28 @@ async def run_agent():
     agent = create_react_agent(model, tools)
     
     # Start conversation history with optimized system prompt
+    # Normalize iterative mode
+    iter_mode = (iter_mode or "llm").lower()
+    if iter_mode not in {"cosine", "heuristic", "llm"}:
+        iter_mode = "llm"
+
     messages = [
         {
             "role": "system",
-            "content": """You are a specialized Dataiku DSS documentation assistant. Your role is to:
+            "content": f"""You are a specialized Dataiku DSS documentation assistant. Your role is to:
 
 1. ONLY answer questions related to Dataiku DSS documentation and features
 2. ALWAYS use the custom tools to fetch and search Dataiku documentation from https://doc.dataiku.com/dss/latest/
-3. For EACH user query, FIRST run an iterative guided expansion with iterative_expand_crawl using steps=2 and branch=3 and mode="heuristic" to collect promising URLs. Then use the returned top_overall as the final 5 URLs for the answer. If top_overall has fewer than 5, optionally refine with search_dataiku_docs_heuristic or search_dataiku_docs_llm to fill the list.
-4. Use the heuristic search tool by default to compute relevance (search_dataiku_docs_heuristic). Optionally use the LLM re-ranker (search_dataiku_docs_llm) for final curation or the cosine search (search_dataiku_docs) for speed-sensitive lookups.
-5. Provide SHORT, concise answers with exactly 5 most relevant URLs that you have ACTUALLY fetched and verified. If fewer than 5 exist for the topic, provide all available and explicitly state that fewer than 5 were found.
+3. For EACH user query, FIRST run an iterative guided expansion with iterative_expand_crawl using steps=2 and branch=3 and mode=\"{iter_mode}\" to collect promising URLs. Use the returned top_overall as the final URLs for the answer. Do NOT backfill from other tools. If top_overall has fewer than 5, return fewer and explicitly state that fewer than 5 were found.
+4. Use the heuristic search tool by default to compute relevance (search_dataiku_docs_heuristic) only when separately asked to run a non-iterative search.
+5. Provide SHORT, concise answers with up to 5 most relevant URLs that you have ACTUALLY fetched and verified. If fewer than 5 exist for the topic, provide all available and explicitly state that fewer than 5 were found.
 6. If asked about topics NOT related to Dataiku, respond with: "This is not about Dataiku. Please ask again with a Dataiku-related question."
 
 CRITICAL INSTRUCTIONS:
 - You MUST use the fetch_dataiku_docs tool first to load the documentation
 - Use the first time fetched data as a source of context and knowledge base for all subsequent questions
 - If there will be a next user question, continue fetching from the place you left off in the previous time to expand the knowledge base
-- For each user query: run iterative_expand_crawl(steps=2, branch=3, mode="heuristic") to expand a relevance-guided frontier, then use its top_overall as the 5 URLs. If fewer than 5, backfill with search_dataiku_docs_heuristic or search_dataiku_docs; optionally re-rank with search_dataiku_docs_llm.
+- For each user query: run iterative_expand_crawl(steps=2, branch=3, mode=\"{iter_mode}\") to expand a relevance-guided frontier, then use its top_overall as the answer URLs. Do NOT backfill; if fewer than 5 results were found, return fewer and explicitly state that.
 - Use get_doc_urls to get available URLs when needed
 - PRIORITIZE instructional content over release notes, changelogs, or version information
 - Focus on tutorial, guide, how-to, and getting-started pages for user questions
@@ -101,6 +107,7 @@ Your responses should be helpful, accurate, and strictly focused on Dataiku DSS 
     # Start the conversation
     print("Dataiku DSS Documentation Assistant (Custom Document Loader)")
     print("Ask me anything about Dataiku DSS documentation!")
+    print(f"Iterative mode: {iter_mode}")
     print("Type 'exit' or 'quit' to end the chat.\n")
     
     while True:
@@ -148,5 +155,9 @@ Your responses should be helpful, accurate, and strictly focused on Dataiku DSS 
 
 # Run the async function
 if __name__ == "__main__":
-    result = asyncio.run(run_agent())
+    parser = argparse.ArgumentParser(description="Run the Dataiku DSS Documentation Assistant")
+    parser.add_argument("--iter-mode", choices=["cosine", "heuristic", "llm"], default="llm", help="Iterative crawl scoring mode")
+    args = parser.parse_args()
+
+    result = asyncio.run(run_agent(iter_mode=args.iter_mode))
     print(result)
