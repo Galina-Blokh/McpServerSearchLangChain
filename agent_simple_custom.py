@@ -49,9 +49,10 @@ model = ChatBedrockConverse(
 # All tool functions and caching moved to dataiku_tools.py
 
 async def run_agent():
-    # Create tools list (heuristic as default search; LLM and cosine available optionally)
+    # Create tools list (heuristic as default search; iterative crawl first; LLM and cosine optional)
     tools = [
         duk_tools.fetch_dataiku_docs,
+        duk_tools.iterative_expand_crawl,       # guided expansion first
         duk_tools.search_dataiku_docs_heuristic,  # default search
         duk_tools.search_dataiku_docs_llm,        # optional re-ranker
         duk_tools.search_dataiku_docs,            # optional cosine
@@ -69,15 +70,16 @@ async def run_agent():
 
 1. ONLY answer questions related to Dataiku DSS documentation and features
 2. ALWAYS use the custom tools to fetch and search Dataiku documentation from https://doc.dataiku.com/dss/latest/
-3. Use the heuristic search tool by default to compute relevance (search_dataiku_docs_heuristic). Optionally use the LLM re-ranker (search_dataiku_docs_llm) for final curation or the cosine search (search_dataiku_docs) for speed-sensitive lookups.
-4. Provide SHORT, concise answers with exactly 5 most relevant URLs that you have ACTUALLY fetched and verified. If fewer than 5 exist for the topic, provide all available and explicitly state that fewer than 5 were found.
-5. If asked about topics NOT related to Dataiku, respond with: "This is not about Dataiku. Please ask again with a Dataiku-related question."
+3. For EACH user query, FIRST run an iterative guided expansion with iterative_expand_crawl using steps=2 and branch=3 and mode="heuristic" to collect promising URLs. Then use the returned top_overall as the final 5 URLs for the answer. If top_overall has fewer than 5, optionally refine with search_dataiku_docs_heuristic or search_dataiku_docs_llm to fill the list.
+4. Use the heuristic search tool by default to compute relevance (search_dataiku_docs_heuristic). Optionally use the LLM re-ranker (search_dataiku_docs_llm) for final curation or the cosine search (search_dataiku_docs) for speed-sensitive lookups.
+5. Provide SHORT, concise answers with exactly 5 most relevant URLs that you have ACTUALLY fetched and verified. If fewer than 5 exist for the topic, provide all available and explicitly state that fewer than 5 were found.
+6. If asked about topics NOT related to Dataiku, respond with: "This is not about Dataiku. Please ask again with a Dataiku-related question."
 
 CRITICAL INSTRUCTIONS:
 - You MUST use the fetch_dataiku_docs tool first to load the documentation
 - Use the first time fetched data as a source of context and knowledge base for all subsequent questions
 - If there will be a next user question, continue fetching from the place you left off in the previous time to expand the knowledge base
-- Then use search_dataiku_docs_heuristic to find relevant content for the user's question (optionally refine with search_dataiku_docs_llm or search_dataiku_docs)
+- For each user query: run iterative_expand_crawl(steps=2, branch=3, mode="heuristic") to expand a relevance-guided frontier, then use its top_overall as the 5 URLs. If fewer than 5, backfill with search_dataiku_docs_heuristic or search_dataiku_docs; optionally re-rank with search_dataiku_docs_llm.
 - Use get_doc_urls to get available URLs when needed
 - PRIORITIZE instructional content over release notes, changelogs, or version information
 - Focus on tutorial, guide, how-to, and getting-started pages for user questions

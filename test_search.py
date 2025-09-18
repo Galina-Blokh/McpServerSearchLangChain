@@ -77,6 +77,29 @@ def run_comparison(queries: List[str], max_results: int):
         pretty_print("LLM", q, res)
 
 
+def run_iterative_comparison(queries: List[str], steps: int, branch: int, modes: List[str]):
+    print("\n=== Iterative Guided Crawl ===")
+    for q in queries:
+        print(f"\n[Iterative] Q: {q}")
+        for m in modes:
+            res = t.iterative_expand_crawl.invoke({
+                "query": q,
+                "steps": steps,
+                "branch": branch,
+                "mode": m,
+            })
+            if isinstance(res, bytes):
+                res = res.decode("utf-8", errors="ignore")
+            try:
+                obj = json.loads(res)
+                top = obj.get("top_overall") or []
+                print(f"  Mode: {m} ({len(top)} urls)")
+                for i, r in enumerate(top, 1):
+                    print(f"    {i}. {r.get('url','')}  score={r.get('relevance_score')}")
+            except Exception as e:
+                print(f"  Mode {m} parse error: {e}. Raw: {str(res)[:200]}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Compare search tools for Dataiku DSS assistant")
     parser.add_argument("--queries", nargs="*", default=[
@@ -94,11 +117,27 @@ def main():
     parser.add_argument("--max-results", type=int, default=5, help="Top-k results per method")
     parser.add_argument("--max-docs", type=int, default=50, help="Number of docs to cache from fetch")
     parser.add_argument("--force-refresh", action="store_true", help="Force refetch docs")
+    parser.add_argument("--include-iterative", action="store_true", help="Also compare iterative guided crawl modes")
+    parser.add_argument("--iter-steps", type=int, default=2, help="Iterative crawl steps")
+    parser.add_argument("--iter-branch", type=int, default=3, help="Iterative crawl branch factor (top-N per parent)")
+    parser.add_argument(
+        "--iter-modes",
+        nargs="*",
+        default=["cosine", "heuristic", "llm"],
+        help="Iterative scoring modes to compare (cosine, heuristic, llm)"
+    )
 
     args = parser.parse_args()
 
     run_fetch(max_docs=args.max_docs, force_refresh=args.force_refresh)
     run_comparison(queries=args.queries, max_results=args.max_results)
+    if args.include_iterative:
+        run_iterative_comparison(
+            queries=args.queries,
+            steps=args.iter_steps,
+            branch=args.iter_branch,
+            modes=args.iter_modes,
+        )
 
 
 if __name__ == "__main__":
