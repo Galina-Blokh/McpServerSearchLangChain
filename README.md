@@ -2,6 +2,32 @@
 
 This project provides a custom Dataiku DSS documentation assistant using LangChain's RecursiveUrlLoader to fetch and search documentation content.
 
+## Quick Start
+
+Run the agent (LLM mode by default):
+
+```bash
+source mcp_aiagent/bin/activate
+python agent_simple_custom.py --iter-mode llm
+```
+
+Run the test comparison (cosine, heuristic, LLM):
+
+```bash
+source mcp_aiagent/bin/activate
+python test_search.py --max-docs 50 --max-results 3 --force-refresh
+```
+
+Include iterative guided crawl comparisons:
+
+```bash
+python test_search.py \
+  --queries "create dataset" "containerized execution" \
+  --max-docs 50 --max-results 3 \
+  --include-iterative --iter-steps 2 --iter-branch 3 --iter-modes llm heuristic cosine \
+  --force-refresh
+```
+
 ## Files
 
 ### Application

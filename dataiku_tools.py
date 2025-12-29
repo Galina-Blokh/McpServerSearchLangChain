@@ -145,6 +145,7 @@ def _tokenize(text: str):
     # Lowercase, keep alphanumerics, split on non-word chars
     return [t for t in re.findall(r"\b\w+\b", text.lower()) if t]
 
+
 def _cosine_similarity(a_tokens, b_tokens) -> float:
     if not a_tokens or not b_tokens:
         return 0.0
@@ -155,11 +156,12 @@ def _cosine_similarity(a_tokens, b_tokens) -> float:
     if dot == 0:
         return 0.0
     # Norms
-    norm_a = math.sqrt(sum(v*v for v in a_counts.values()))
-    norm_b = math.sqrt(sum(v*v for v in b_counts.values()))
+    norm_a = math.sqrt(sum(v * v for v in a_counts.values()))
+    norm_b = math.sqrt(sum(v * v for v in b_counts.values()))
     if norm_a == 0 or norm_b == 0:
         return 0.0
     return dot / (norm_a * norm_b)
+
 
 def _is_homepage(url: str) -> bool:
     if not url:
@@ -169,12 +171,14 @@ def _is_homepage(url: str) -> bool:
         u = u[:-10]
     return u.rstrip('/') == 'https://doc.dataiku.com/dss/latest'
 
+
 _DOC_BASE = 'https://doc.dataiku.com/dss/latest/'
 _EXCLUDE_DIRS = {
     "_downloads", "_static", "_sources", "_images",
     "troubleshooting", "release_notes", "preparation/processors",
     "thirdparty", "plugins/reference"
 }
+
 
 def _is_allowed(url: str) -> bool:
     if not url:
@@ -193,16 +197,19 @@ def _is_allowed(url: str) -> bool:
     except Exception:
         return False
 
+
 def _fetch_html(url: str, timeout: int = 45) -> str:
     req = Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urlopen(req, timeout=timeout) as resp:
         return resp.read().decode('utf-8', errors='ignore')
+
 
 def _strip_fragment(url: str) -> str:
     try:
         return url.split('#', 1)[0]
     except Exception:
         return url
+
 
 def _extract_links(html: str, base_url: str) -> list:
     # Use BeautifulSoup parser via Soup alias
@@ -222,6 +229,7 @@ def _extract_links(html: str, base_url: str) -> list:
             links.append((abs_url, anchor_text))
             seen.add(abs_url)
     return links
+
 
 @tool
 def search_dataiku_docs_heuristic(query: str, max_results: int = 5) -> str:
@@ -303,8 +311,9 @@ def search_dataiku_docs_heuristic(query: str, max_results: int = 5) -> str:
             source = result['url'].lower()
             # Skip release notes, changelogs, and version pages
             if (
-                not any(term in source for term in ['release_notes', 'changelog', 'version', 'thirdparty', 'plugins/reference'])
-                and not _is_homepage(result['url'])
+                    not any(term in source for term in
+                            ['release_notes', 'changelog', 'version', 'thirdparty', 'plugins/reference'])
+                    and not _is_homepage(result['url'])
             ):
                 filtered_results.append(result)
 
@@ -392,7 +401,8 @@ def search_dataiku_docs_llm(query: str, max_results: int = 5) -> str:
             if not source or _is_homepage(source):
                 continue
             lower_src = source.lower()
-            if any(term in lower_src for term in ['release_notes', 'changelog', 'version', 'thirdparty', 'plugins/reference']):
+            if any(term in lower_src for term in
+                   ['release_notes', 'changelog', 'version', 'thirdparty', 'plugins/reference']):
                 continue
 
             title = source.split('/')[-1].replace('.html', '').replace('-', ' ').replace('_', ' ')
@@ -440,17 +450,17 @@ def search_dataiku_docs_llm(query: str, max_results: int = 5) -> str:
                 f"   Snippet: {c['snippet']}"
             )
         prompt = (
-            "You are validating and ranking documentation pages STRICTLY by relevance to the user query.\n"
-            "Instructions:\n"
-            "- Prefer pages that directly address the task or concept asked in the query.\n"
-            "- Prefer tutorials, how-to, guides, getting-started pages when applicable.\n"
-            "- Avoid generic hubs, high-level indices, release notes, changelogs, or weakly related topics.\n"
-            "- If a page is only tangentially related, do not include it.\n"
-            "- Provide a SHORT reason for each selected URL explaining why it is relevant.\n\n"
-            "Given the query and the candidate pages (URL, title, and snippet), return the top results as strict JSON only.\n"
-            "Schema: {\"results\": [{\"url\": \"...\", \"reason\": \"...\"}, ...]}\n\n"
-            f"Query: {query}\n\nCandidates:\n" + "\n\n".join(lines) +
-            f"\n\nReturn the best {max_results} unique URLs as JSON only, no extra text."
+                "You are validating and ranking documentation pages STRICTLY by relevance to the user query.\n"
+                "Instructions:\n"
+                "- Prefer pages that directly address the task or concept asked in the query.\n"
+                "- Prefer tutorials, how-to, guides, getting-started pages when applicable.\n"
+                "- Avoid generic hubs, high-level indices, release notes, changelogs, or weakly related topics.\n"
+                "- If a page is only tangentially related, do not include it.\n"
+                "- Provide a SHORT reason for each selected URL explaining why it is relevant.\n\n"
+                "Given the query and the candidate pages (URL, title, and snippet), return the top results as strict JSON only.\n"
+                "Schema: {\"results\": [{\"url\": \"...\", \"reason\": \"...\"}, ...]}\n\n"
+                f"Query: {query}\n\nCandidates:\n" + "\n\n".join(lines) +
+                f"\n\nReturn the best {max_results} unique URLs as JSON only, no extra text."
         )
 
         ai = llm.invoke(prompt)
@@ -460,7 +470,7 @@ def search_dataiku_docs_llm(query: str, max_results: int = 5) -> str:
         end = text.rfind('}')
         if start == -1 or end == -1:
             raise ValueError('LLM did not return JSON')
-        data = json.loads(text[start:end+1])
+        data = json.loads(text[start:end + 1])
 
         # Build results list with homepage filtered (already filtered) and limit count
         out = []
@@ -492,7 +502,8 @@ def search_dataiku_docs_llm(query: str, max_results: int = 5) -> str:
 
 
 @tool
-def iterative_expand_crawl(query: str, steps: int = 2, branch: int = 3, per_request_timeout: int = 45, mode: str = "cosine") -> str:
+def iterative_expand_crawl(query: str, steps: int = 2, branch: int = 3, per_request_timeout: int = 45,
+                           mode: str = "cosine") -> str:
     """Guided iterative crawl starting from the homepage based on query relevance.
 
     At step 0, start from the homepage and select top-N outgoing links (branch) by cosine similarity
@@ -540,27 +551,30 @@ def iterative_expand_crawl(query: str, steps: int = 2, branch: int = 3, per_requ
                 return [c['url'] for c in sorted(cand, key=lambda x: x.get('base', 0), reverse=True)[:k]]
             lines = []
             for i, c in enumerate(cand, 1):
-                lines.append(f"{i}. URL: {c['url']}\n   Title: {c['title']}\n   Anchor: {c['anchor']}\n   BaseScore: {c['base']:.4f}")
+                lines.append(
+                    f"{i}. URL: {c['url']}\n   Title: {c['title']}\n   Anchor: {c['anchor']}\n   BaseScore: {c['base']:.4f}")
             prompt = (
-                "You are ranking outgoing links by relevance to a user query. "
-                "Given the query and candidates from a parent documentation page, return the top URLs as JSON.\n"
-                "Schema: {\"results\": [{\"url\": \"...\"}]}\n\n"
-                f"Query: {query}\nParent: {parent_url}\n\nCandidates:\n" + "\n\n".join(lines) +
-                f"\n\nReturn the best {k} unique URLs as JSON only."
+                    "You are ranking outgoing links by relevance to a user query. "
+                    "Given the query and candidates from a parent documentation page, return the top URLs as JSON.\n"
+                    "Schema: {\"results\": [{\"url\": \"...\"}]}\n\n"
+                    f"Query: {query}\nParent: {parent_url}\n\nCandidates:\n" + "\n\n".join(lines) +
+                    f"\n\nReturn the best {k} unique URLs as JSON only."
             )
             try:
                 ai = llm.invoke(prompt)
                 text = getattr(ai, 'content', ai)
-                start = text.find('{'); end = text.rfind('}')
+                start = text.find('{');
+                end = text.rfind('}')
                 if start == -1 or end == -1:
                     raise ValueError('LLM did not return JSON')
-                data = json.loads(text[start:end+1])
+                data = json.loads(text[start:end + 1])
                 urls = []
                 seen = set()
                 for item in data.get('results', []):
                     u = item.get('url')
                     if u and u not in seen:
-                        urls.append(u); seen.add(u)
+                        urls.append(u);
+                        seen.add(u)
                     if len(urls) >= k:
                         break
                 if not urls:
@@ -694,7 +708,8 @@ def search_dataiku_docs(query: str, max_results: int = 5) -> str:
             combined = 0.6 * sim_title + 0.4 * sim_content
 
             # Penalize known non-instructional pages
-            if any(term in source.lower() for term in ['release_notes', 'changelog', 'version', 'thirdparty', 'plugins/reference']):
+            if any(term in source.lower() for term in
+                   ['release_notes', 'changelog', 'version', 'thirdparty', 'plugins/reference']):
                 combined *= 0.5
 
             if combined > 0:
